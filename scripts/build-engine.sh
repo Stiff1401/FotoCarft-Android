@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ANDROID_NDK:?Set ANDROID_NDK to the NDK folder}"
+CRAFT_I18N_DIR=${CRAFT_I18N_DIR:-$(bash scripts/translations.sh)}
+export CRAFT_I18N_DIR CRAFT_I18N_REQUIRED=1
 bin=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)
 export CC_aarch64_linux_android="$bin/aarch64-linux-android29-clang"
 export CXX_aarch64_linux_android="$bin/aarch64-linux-android29-clang++"
@@ -12,4 +14,4 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 (cd rust && cargo build --release --locked --target aarch64-linux-android)
 mkdir -p app/src/main/jniLibs/arm64-v8a
-cp rust/target/aarch64-linux-android/release/libfotocarft.so app/src/main/jniLibs/arm64-v8a/
+cp rust/target/aarch64-linux-android/release/libfotocraft.so app/src/main/jniLibs/arm64-v8a/

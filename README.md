@@ -1,23 +1,22 @@
-# FotoCarft für Android
+# FotoCraft für Android
 
-Eine Foto-App für Android-Tablets mit dem Kern von [PhotoCraft](https://github.com/storytold/photocraft) und einer eigenen Oberfläche für Touch. Sie ist ein privates, inoffizielles Projekt und nicht mit ArtCraft oder Storytold verbunden.
+[PhotoCraft](https://github.com/storytold/photocraft) auf einem Android-Tablet: dieselbe Oberfläche und derselbe Kern wie im Programm für den Computer, mit S Pen und Fingern bedient. Es ist ein privates, inoffizielles Projekt und nicht mit ArtCraft oder Storytold verbunden. Für Telefone ist es nicht gedacht.
 
-Version 0.3 öffnet Fotos (auch RAW, HEIC und PSD) und speichert das Ergebnis als neue Datei in `Bilder/FotoCarft`. Das Original bleibt unverändert. Sie kann:
+## Bedienung
 
-- zuschneiden, geraderichten, drehen und spiegeln
-- Licht, Farbe, Tonwerte und Kurven ändern
-- schärfen, Rauschen verringern, Struktur, Klarheit und Dunst anpassen
-- Flecken reparieren, Gegenstände entfernen, Stellen kopieren, rote Augen korrigieren, malen und radieren
-- Motive, Himmel und beliebige Bereiche auswählen und nur dort Licht und Farbe ändern
-- mit Ebenen, Masken, Mischmodi, Text und eingefügten Bildern arbeiten
-- PSD-Dateien mit Ebenen öffnen und speichern
-- jeden Schritt rückgängig machen
+- **Stift:** malt mit Druck und Neigung. Der Knopf am Stift ist die rechte Maustaste, das Radierer-Ende radiert.
+- **Finger:** ein Finger wirkt wie die Maus, zwei Finger zoomen, verschieben und drehen die Ansicht. Während der Stift benutzt wird, zählt die aufliegende Hand nicht.
+- **Tastenleiste:** Shift, Strg und Alt zum Einrasten, dazu Rückgängig und Wiederholen. Sie lässt sich verschieben. Mit Alt wird zum Beispiel die Quelle des Kopierstempels gewählt.
+- **Dateien:** Öffnen und Speichern arbeitet direkt mit den Dateien des Tablets. Dafür braucht die App den „Zugriff auf alle Dateien“.
+
+Beim ersten Start steht die Oberfläche auf Deutsch, und Reparaturpinsel, Entfernen-Werkzeug, Kopierstempel, Weichzeichner, Scharfzeichner und Wischfinger nehmen auch die Ebenen darunter auf. So lässt sich auf einer leeren Ebene retuschieren.
 
 ## Aufbau
 
-- `rust/`: bindet den PhotoCraft-Kern ein, auf einen festen Commit gesetzt, und macht ihn für Kotlin nutzbar
-- `app/`: die Android-App in Kotlin mit Jetpack Compose
-- `scripts/build-engine.sh`: baut den Kern für arm64. Gradle ruft es selbst auf.
+- `rust/`: startet PhotoCrafts Oberfläche auf Android. `shell.rs` stellt Dateien, Sicherung und Tastenleiste bereit, `input.rs` übersetzt Stift und Finger, `android.rs` spricht mit der App. PhotoCraft ist auf einen festen Commit gesetzt.
+- `rust/patches/`: zwei fremde Bibliotheken (`rfd`, `trash`), nur um Android ergänzt
+- `app/`: das Fenster, die Dateiauswahl und die Bildschirmtastatur in Kotlin
+- `scripts/`: baut `rust/` für arm64 und holt die Übersetzungen. Gradle ruft es selbst auf.
 
 ## Bauen
 
@@ -27,18 +26,16 @@ Nötig sind JDK 17 oder neuer, das Android SDK 36, das NDK 29.0.14206865 und [ru
 ./gradlew assembleRelease
 ```
 
-Die APK liegt dann in `app/build/outputs/apk/release/`. Ohne eigene Signaturdaten wird sie mit dem Debug-Schlüssel signiert. Eigene Daten stehen in `signing.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) und gehören nicht ins Repository.
+Der erste Bau dauert eine halbe Stunde oder länger. Die APK liegt dann in `app/build/outputs/apk/release/`. Ohne eigene Signaturdaten wird sie mit dem Debug-Schlüssel signiert. Eigene Daten stehen in `signing.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) und gehören nicht ins Repository.
 
 ## Testen
 
 ```sh
-(cd rust && cargo test && cargo build)
+(export CRAFT_I18N_DIR=$(bash scripts/translations.sh); cd rust && cargo test)
 ./gradlew testDebugUnitTest -x buildEngine
 ```
 
-Die App-Tests laufen auf dem Computer mit dem echten Kern, den `cargo build` dafür baut. `FOTOCARFT_TEST_PHOTO` nennt ein eigenes Testfoto, `FOTOCARFT_SCREENSHOTS` einen Ordner für Bildschirmfotos.
-
-`FOTOCARFT_TEST_FILES` nennt einen Ordner mit eigenen Fotos für `cargo test`, die dann alle geöffnet, bearbeitet und gespeichert werden. `cargo run --release --example timing foto.jpg` misst die Geschwindigkeit des Kerns.
+`cargo test` bedient die echte Oberfläche auf dem Computer (Linux mit Vulkan, zum Beispiel aus `mesa-vulkan-drivers`) so, wie es das Tablet tut: mit Stift und Fingern auf dem Bild. `FOTOCRAFT_SHOTS` nennt einen Ordner für Bilder des Fensters.
 
 ## Lizenz
 

@@ -1,43 +1,83 @@
 [package]
-name = "fotocarft-core"
-version = "0.3.0"
+name = "fotocraft"
+version = "0.4.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
-description = "PhotoCraft engine behind a small JNI interface for the FotoCarft Android app"
+description = "PhotoCraft's own interface as an Android app"
 
 [lib]
-name = "fotocarft"
+name = "fotocraft"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+photocraft-ui-egui = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 photocraft-engine = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-io = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653", features = ["heif"] }
-photocraft-compose = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 photocraft-doc = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-color = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-text = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-jni = "0.21"
-serde = { version = "1", features = ["derive"] }
+photocraft-format = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+photocraft-raster = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+photocraft-io = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+photocraft-codecs = { package = "craft-image-codecs", git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3", features = ["heif"] }
+craft = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3", default-features = false, features = ["ui", "ui-app", "window", "dialogs"] }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "persistence"] }
+egui = { version = "0.37", default-features = false }
 serde_json = "1"
+log = "0.4"
 
-[dev-dependencies]
-photocraft-raw = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653", features = ["testgen"] }
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["android-game-activity"] }
+winit = { version = "0.30.13", default-features = false, features = ["android-game-activity"] }
+rfd = { version = "0.17.2", default-features = false }
+jni = "0.21"
+android_logger = "0.15"
+
+# Only for the tests, which run on the development computer.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["x11"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+egui_kittest = { version = "0.37", features = ["wgpu", "eframe", "snapshot"] }
+photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 
 [profile.release]
 opt-level = 3
-lto = "thin"
 strip = "symbols"
-panic = "unwind"
 
-# PhotoCraft's own patches, except for its desktop UI. Cargo does not inherit them from a git
-# dependency. When the PhotoCraft revision above moves, copy them again from its Cargo.toml.
 [patch.crates-io]
+# Only additions for Android: a hook for the app's own pickers, and "no trash".
+rfd = { path = "patches/rfd" }
+trash = { path = "patches/trash" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 hayro = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 vello_common = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
 vello_cpu = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
+
+
+# Tests run the real interface: the libraries need speed, this crate does not.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
