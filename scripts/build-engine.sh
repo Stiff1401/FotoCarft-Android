@@ -12,6 +12,8 @@ export AR_aarch64_linux_android="$bin/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 # 16 KB pages, which newer Android devices use.
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
-(cd rust && cargo build --release --locked --target aarch64-linux-android)
+# Identical functions are kept once and relocations packed: a smaller library, the same program.
+(cd rust && cargo rustc --release --locked --target aarch64-linux-android --lib -- \
+    -C link-arg=-Wl,--icf=all -C link-arg=-Wl,--pack-dyn-relocs=relr -C link-arg=-Wl,-O2)
 mkdir -p app/src/main/jniLibs/arm64-v8a
 cp rust/target/aarch64-linux-android/release/libfotocraft.so app/src/main/jniLibs/arm64-v8a/

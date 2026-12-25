@@ -43,6 +43,53 @@ photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "25d9
 opt-level = 3
 strip = "symbols"
 
+# Windows, menus and panels: small code is fast enough there, and it keeps the APK under 100 MB. The crates that work
+# on pixels stay at full speed.
+[profile.release.package.photocraft-ui-egui]
+opt-level = "s"
+
+[profile.release.package.craft-ui]
+opt-level = "s"
+
+[profile.release.package.craft-ui-contract]
+opt-level = "s"
+
+[profile.release.package.craft-ui-widgets]
+opt-level = "s"
+
+[profile.release.package.craft-ui-shell]
+opt-level = "s"
+
+[profile.release.package.craft-ui-panels]
+opt-level = "s"
+
+[profile.release.package.craft-ui-patterns]
+opt-level = "s"
+
+[profile.release.package.craft-color-ui]
+opt-level = "s"
+
+[profile.release.package.craft-menu]
+opt-level = "s"
+
+[profile.release.package.craft-dialogs]
+opt-level = "s"
+
+[profile.release.package.craft-font-manager]
+opt-level = "s"
+
+[profile.release.package.craft-timeline]
+opt-level = "s"
+
+[profile.release.package.craft-print]
+opt-level = "s"
+
+[profile.release.package.craft-browse]
+opt-level = "s"
+
+[profile.release.package.craft-automation]
+opt-level = "s"
+
 [patch.crates-io]
 # Only additions for Android: a hook for the app's own pickers, and "no trash".
 rfd = { path = "patches/rfd" }

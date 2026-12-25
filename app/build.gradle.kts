@@ -21,8 +21,8 @@ android {
         applicationId = "de.fotocarft"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -49,7 +49,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // PhotoCraft is one very large library: compressed, the APK is less than half as big.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
