@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">FotoCarft</string>
+    <string name="open">Öffnen</string>
+    <string name="open_photo">Foto öffnen</string>
+    <string name="open_gallery">Aus der Galerie</string>
+    <string name="open_file">Aus Dateien (auch RAW und PSD)</string>
+    <string name="save">Speichern</string>
+    <string name="save_jpg">Als JPG speichern</string>
+    <string name="save_png">Als PNG speichern</string>
+    <string name="start_hint">Öffne ein Foto, um es zu bearbeiten. Dein Original bleibt unverändert.</string>
+    <string name="light">Licht</string>
+    <string name="brightness">Helligkeit</string>
+    <string name="contrast">Kontrast</string>
+    <string name="reset">Zurücksetzen</string>
+    <string name="compare">Zum Vergleichen halten</string>
+    <string name="photo">Foto</string>
+    <string name="opening">Foto wird geöffnet …</string>
+    <string name="saving">Foto wird gespeichert …</string>
+    <string name="saved">Gespeichert in Bilder/FotoCarft: %1$s</string>
+    <string name="open_failed">Das Foto ließ sich nicht öffnen: %1$s</string>
+    <string name="save_failed">Das Foto ließ sich nicht speichern: %1$s</string>
+    <string name="edit_failed">Die Änderung hat nicht geklappt: %1$s</string>
+    <string name="out_of_memory">Der Arbeitsspeicher reicht dafür nicht aus.</string>
+    <string name="discard_title">Änderungen verwerfen?</string>
+    <string name="discard_text">Die Änderungen an diesem Foto sind noch nicht gespeichert.</string>
+    <string name="discard">Verwerfen</string>
+    <string name="cancel">Abbrechen</string>
+</resources>
