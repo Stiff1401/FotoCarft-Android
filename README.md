@@ -13,8 +13,8 @@ Beim ersten Start steht die Oberfläche auf Deutsch, und Reparaturpinsel, Entfer
 
 ## Aufbau
 
-- `rust/`: startet PhotoCrafts Oberfläche auf Android. `shell.rs` stellt Dateien, Sicherung und Tastenleiste bereit, `input.rs` übersetzt Stift und Finger, `android.rs` spricht mit der App. PhotoCraft ist auf einen festen Commit gesetzt.
-- `rust/patches/`: zwei fremde Bibliotheken (`rfd`, `trash`), nur um Android ergänzt
+- `rust/`: startet PhotoCrafts Oberfläche auf Android. `shell.rs` stellt Dateien, Sicherung und Tastenleiste bereit, `input.rs` übersetzt Stift und Finger, `android.rs` spricht mit der App. `scripts/photocraft.sh` holt PhotoCraft in einem festen Stand nach `rust/photocraft/`.
+- `rust/patches/`: zwei fremde Bibliotheken (`rfd`, `trash`), nur um Android ergänzt, und `photocraft.patch`: Änderungen an PhotoCraft, damit große Fotos mit dem Speicher eines Tablets auskommen
 - `app/`: das Fenster, die Dateiauswahl und die Bildschirmtastatur in Kotlin
 - `scripts/`: baut `rust/` für arm64 und holt die Übersetzungen. Gradle ruft es selbst auf.
 
@@ -31,6 +31,7 @@ Der erste Bau dauert eine halbe Stunde oder länger. Die APK liegt dann in `app/
 ## Testen
 
 ```sh
+bash scripts/photocraft.sh
 (export CRAFT_I18N_DIR=$(bash scripts/translations.sh); cd rust && cargo test)
 ./gradlew testDebugUnitTest -x buildEngine
 ```

@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ANDROID_NDK:?Set ANDROID_NDK to the NDK folder}"
+bash scripts/photocraft.sh
 CRAFT_I18N_DIR=${CRAFT_I18N_DIR:-$(bash scripts/translations.sh)}
 export CRAFT_I18N_DIR CRAFT_I18N_REQUIRED=1
 bin=$(echo "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin)

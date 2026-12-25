@@ -3559,7 +3559,7 @@ dependencies = [
 
 [[package]]
 name = "fotocraft"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "android_logger",
  "craft",
@@ -3569,6 +3569,8 @@ dependencies = [
  "egui_kittest",
  "jni 0.21.1",
  "log",
+ "photocraft-algo",
+ "photocraft-color",
  "photocraft-doc",
  "photocraft-engine",
  "photocraft-format",
@@ -6312,7 +6314,6 @@ dependencies = [
 [[package]]
 name = "photocraft-algo"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft",
  "craft-develop",
@@ -6331,7 +6332,6 @@ dependencies = [
 [[package]]
 name = "photocraft-color"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-cms",
  "craft-tracked",
@@ -6342,7 +6342,6 @@ dependencies = [
 [[package]]
 name = "photocraft-compose"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-cms",
  "flate2",
@@ -6358,7 +6357,6 @@ dependencies = [
 [[package]]
 name = "photocraft-doc"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft",
  "craft-tracked",
@@ -6374,7 +6372,6 @@ dependencies = [
 [[package]]
 name = "photocraft-engine"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "photocraft-engine-core",
  "photocraft-engine-paint",
@@ -6384,7 +6381,6 @@ dependencies = [
 [[package]]
 name = "photocraft-engine-core"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -6433,7 +6429,6 @@ dependencies = [
 [[package]]
 name = "photocraft-engine-paint"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-cms",
  "photocraft-algo",
@@ -6454,7 +6449,6 @@ dependencies = [
 [[package]]
 name = "photocraft-engine-vector"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -6483,7 +6477,6 @@ dependencies = [
 [[package]]
 name = "photocraft-format"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-image-codecs",
  "craft-pcraft-bundle",
@@ -6506,7 +6499,6 @@ dependencies = [
 [[package]]
 name = "photocraft-geom"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-tracked",
  "craft-ui-macros",
@@ -6516,7 +6508,6 @@ dependencies = [
 [[package]]
 name = "photocraft-gpu"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "bytemuck",
  "half",
@@ -6536,7 +6527,6 @@ dependencies = [
 [[package]]
 name = "photocraft-io"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "blake3",
  "craft",
@@ -6580,7 +6570,6 @@ dependencies = [
 [[package]]
 name = "photocraft-ipp"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-ipp",
 ]
@@ -6588,7 +6577,6 @@ dependencies = [
 [[package]]
 name = "photocraft-ops"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-tracked",
  "craft-ui-macros",
@@ -6598,7 +6586,6 @@ dependencies = [
 [[package]]
 name = "photocraft-paint"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "base64 0.23.1",
  "craft-tracked",
@@ -6614,7 +6601,6 @@ dependencies = [
 [[package]]
 name = "photocraft-plugins"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "photocraft-color",
  "photocraft-geom",
@@ -6630,7 +6616,6 @@ dependencies = [
 [[package]]
 name = "photocraft-raster"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-tracked",
  "craft-ui-macros",
@@ -6649,7 +6634,6 @@ dependencies = [
 [[package]]
 name = "photocraft-raw"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "craft-develop",
  "craft-raw",
@@ -6659,7 +6643,6 @@ dependencies = [
 [[package]]
 name = "photocraft-text"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "base64 0.23.1",
  "craft-font-catalog",
@@ -6681,7 +6664,6 @@ dependencies = [
 [[package]]
 name = "photocraft-ui-egui"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -6730,7 +6712,6 @@ dependencies = [
 [[package]]
 name = "photocraft-vector"
 version = "0.24.6"
-source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9cda7e066101e1ef653#25d9a58c068bbb9594c2d9cda7e066101e1ef653"
 dependencies = [
  "photocraft-color",
  "photocraft-doc",

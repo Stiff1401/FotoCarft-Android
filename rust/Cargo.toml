@@ -1,6 +1,6 @@
 [package]
 name = "fotocraft"
-version = "0.4.0"
+version = "0.4.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -11,12 +11,13 @@ name = "fotocraft"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-photocraft-ui-egui = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-engine = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-doc = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-format = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-raster = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
-photocraft-io = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+# From scripts/photocraft.sh: PhotoCraft at a fixed commit with patches/photocraft.patch.
+photocraft-ui-egui = { path = "photocraft/crates/ui-egui" }
+photocraft-engine = { path = "photocraft/crates/engine" }
+photocraft-doc = { path = "photocraft/crates/doc" }
+photocraft-format = { path = "photocraft/crates/format" }
+photocraft-raster = { path = "photocraft/crates/raster" }
+photocraft-io = { path = "photocraft/crates/io" }
 photocraft-codecs = { package = "craft-image-codecs", git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3", features = ["heif"] }
 craft = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3", default-features = false, features = ["ui", "ui-app", "window", "dialogs"] }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "persistence"] }
@@ -37,7 +38,9 @@ eframe = { version = "0.37", default-features = false, features = ["x11"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 egui_kittest = { version = "0.37", features = ["wgpu", "eframe", "snapshot"] }
-photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+photocraft-geom = { path = "photocraft/crates/geom" }
+photocraft-algo = { path = "photocraft/crates/algo" }
+photocraft-color = { path = "photocraft/crates/color" }
 
 [profile.release]
 opt-level = 3
