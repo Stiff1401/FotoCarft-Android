@@ -251,8 +251,6 @@ fn a_placed_picture_is_moved_scaled_and_turned() {
         let expected = if white { [255; 3] } else { PLAIN };
         assert!(near(colour(&pending, x, y), expected) && near(colour(&done, x, y), expected), "{x} {y}");
     }
-    let [left, _, right, _] = app.e.bounds(app.edits.revision, app.layer).unwrap().unwrap();
-    assert!(left > 0.3 && left < 0.45 && right > 0.95);
 }
 
 #[test]

@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JIntArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdoubleArray, jint, jlong, jstring};
+use jni::sys::{jboolean, jbyteArray, jint, jlong, jstring};
 
 pub use editor::{Applied, Coverage, DRAFT_SIDE, Editor, PREVIEW_SIDE, Picture, Result};
 use edits::Edits;
@@ -139,17 +139,6 @@ pub extern "system" fn Java_de_fotocarft_engine_NativeEngine_thumbnail(
         let picture = editor(handle)?.thumbnail(revision as u32, layer as u64, side.clamp(1, 1024) as u32)?;
         env.set_int_array_region(&size, 0, &[picture.width as jint, picture.height as jint]).map_err(text)?;
         Ok(env.byte_array_from_slice(&picture.pixels).map_err(text)?.into_raw())
-    })
-}
-
-/// Left, top, right and bottom of a layer's pixels in fractions of the photo; null if it has none.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_de_fotocarft_engine_NativeEngine_bounds(mut env: JNIEnv, _: JClass, handle: jlong, revision: jint, layer: jlong) -> jdoubleArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
-        let Some(bounds) = editor(handle)?.bounds(revision as u32, layer as u64)? else { return Ok(std::ptr::null_mut()) };
-        let array = env.new_double_array(4).map_err(text)?;
-        env.set_double_array_region(&array, 0, &bounds).map_err(text)?;
-        Ok(array.into_raw())
     })
 }
 

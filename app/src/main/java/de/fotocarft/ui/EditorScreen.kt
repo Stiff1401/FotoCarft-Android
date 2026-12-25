@@ -59,8 +59,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.fotocarft.EditorState
 import de.fotocarft.Editing
+import de.fotocarft.Extras
+import de.fotocarft.Mark
 import de.fotocarft.EditorViewModel
 import de.fotocarft.R
+import de.fotocarft.engine.Action
+import de.fotocarft.engine.Brush
 import de.fotocarft.engine.Crop
 import de.fotocarft.engine.Edits
 
@@ -75,6 +79,7 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
 
     val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::open) }
     val document = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let(model::open) }
+    val picture = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::addPicture) }
 
     LaunchedEffect(incoming, state.busy) {
         if (incoming != null && state.busy == null) {
@@ -97,7 +102,10 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
         // RAW and PSD files often have no image type, so every file can be chosen.
         onFile = { leavePhoto { document.launch(arrayOf("*/*")) } },
         onSave = model::save,
-        actions = EditActions(model::edit, model::dragEnded, model::setCropping, model::undo, model::redo),
+        actions = EditActions(
+            model::edit, model::dragEnded, model::setCropping, model::undo, model::redo, model::apply, model::attempt, model::chooseLayer,
+            { picture.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, model::show,
+        ),
     )
 
     discarding?.let { action ->
@@ -123,6 +131,11 @@ class EditActions(
     val setCropping: (Boolean) -> Unit,
     val undo: () -> Unit,
     val redo: () -> Unit,
+    val apply: (Action, Mark?) -> Unit,
+    val attempt: (Action?) -> Unit,
+    val chooseLayer: (Long) -> Unit,
+    val addPicture: () -> Unit,
+    val show: (Extras) -> Unit,
 )
 
 @Composable
@@ -134,6 +147,7 @@ fun EditorContent(
     onSave: (String) -> Unit,
     actions: EditActions,
 ) {
+    val tools = remember { Tools() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.safeDrawingPadding()) {
             val photo = state.photo
@@ -141,7 +155,7 @@ fun EditorContent(
                 Column {
                     TopBar(photo, state.busy == null, onGallery, onFile, onSave, actions)
                     // Each photo starts with the controls at rest.
-                    key(photo.id) { Workspace(photo, state.busy == null, actions) }
+                    key(photo.id) { Workspace(photo, state.busy == null, state.fonts, tools, actions) }
                 }
             } else {
                 StartScreen(state.busy == null, onGallery, onFile)
@@ -187,7 +201,7 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MenuButton(
-            R.string.open, enabled, primary = false,
+            R.string.open, enabled && !photo.working, primary = false,
             listOf(R.string.open_gallery to onGallery, R.string.open_file to onFile),
         )
         Column(Modifier.weight(1f)) {
@@ -198,15 +212,16 @@ private fun TopBar(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        IconButton(actions.undo, enabled = enabled && photo.undo.isNotEmpty()) {
+        if (photo.working) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+        IconButton(actions.undo, enabled = enabled && !photo.working && photo.undo.isNotEmpty()) {
             Icon(painterResource(R.drawable.ic_undo), stringResource(R.string.undo))
         }
-        IconButton(actions.redo, enabled = enabled && photo.redo.isNotEmpty()) {
+        IconButton(actions.redo, enabled = enabled && !photo.working && photo.redo.isNotEmpty()) {
             Icon(painterResource(R.drawable.ic_redo), stringResource(R.string.redo))
         }
         MenuButton(
-            R.string.save, enabled, primary = true,
-            listOf(R.string.save_jpg to { onSave("jpg") }, R.string.save_png to { onSave("png") }),
+            R.string.save, enabled && !photo.working, primary = true,
+            listOf(R.string.save_jpg to { onSave("jpg") }, R.string.save_png to { onSave("png") }, R.string.save_psd to { onSave("psd") }),
         )
     }
 }
@@ -233,11 +248,21 @@ private fun MenuButton(label: Int, enabled: Boolean, primary: Boolean, items: Li
 
 /** The photo with its controls: beside it on a wide screen, below it on a tall one. */
 @Composable
-private fun Workspace(photo: Editing, enabled: Boolean, actions: EditActions) {
+private fun Workspace(photo: Editing, enabled: Boolean, fonts: List<String>, tools: Tools, actions: EditActions) {
     var comparing by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(Tab.LIGHT) }
     var ratio by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(tab) { if (photo.cropping != (tab == Tab.CROP)) actions.setCropping(tab == Tab.CROP) }
+    val area = tools.area
+    val cropping = area == Area.ADJUST && tab == Tab.CROP
+    LaunchedEffect(cropping) { if (photo.cropping != cropping) actions.setCropping(cropping) }
+    val extras = Extras(mask = area == Area.LAYERS && tools.maskBrush != null, thumbnails = area == Area.LAYERS)
+    LaunchedEffect(extras) { if (photo.extras != extras) actions.show(extras) }
+    // What was under way belongs to the part that was left.
+    LaunchedEffect(area) {
+        tools.placing = null
+        tools.maskBrush = null
+        if (photo.pending != null) actions.attempt(null)
+    }
 
     @Composable
     fun Photo(modifier: Modifier) {
@@ -251,12 +276,18 @@ private fun Workspace(photo: Editing, enabled: Boolean, actions: EditActions) {
             )
         } else {
             val picture = if (comparing) photo.original else photo.picture
-            PhotoView(picture.bitmap, photo.edits.geometry, modifier.padding(8.dp))
+            PhotoView(
+                picture.bitmap, photo.edits.geometry, modifier.padding(8.dp),
+                overlay = photo.overlay.takeIf { !comparing && (area == Area.SELECT || extras.mask) },
+                marks = photo.marks,
+                source = tools.cloneFrom.takeIf { area == Area.RETOUCH && tools.brush == Brush.CLONE },
+                tool = if (enabled) tools.onCanvas(photo, actions) else null,
+            )
         }
     }
 
     @Composable
-    fun Panel(modifier: Modifier) = ControlPanel(photo, enabled, tab, { tab = it }, ratio, { ratio = it }, actions, { comparing = it }, modifier)
+    fun Panel(modifier: Modifier) = ControlPanel(photo, enabled, fonts, tools, tab, { tab = it }, ratio, { ratio = it }, actions, { comparing = it }, modifier)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val panelHeight = maxHeight * 0.42f

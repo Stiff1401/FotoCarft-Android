@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,12 +21,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,6 +48,7 @@ import de.fotocarft.engine.Control
 import de.fotocarft.engine.Crop
 import de.fotocarft.engine.Edits
 import de.fotocarft.engine.Geometry
+import de.fotocarft.engine.LayerInfo
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -94,8 +98,8 @@ fun Edits.withCrop(crop: Crop) = copy(geometry = geometry.copy(crop = crop.takeI
 /** These edits without what [tab] changes. */
 private fun Edits.reset(tab: Tab) = when (tab) {
     Tab.CROP -> copy(geometry = Geometry())
-    Tab.CURVE -> without(tab.controls).copy(curves = emptyMap())
-    else -> without(tab.controls)
+    Tab.CURVE -> with(look.without(tab.controls).copy(curves = emptyMap()))
+    else -> with(look.without(tab.controls))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +107,8 @@ private fun Edits.reset(tab: Tab) = when (tab) {
 fun ControlPanel(
     photo: Editing,
     enabled: Boolean,
+    fonts: List<String>,
+    tools: Tools,
     tab: Tab,
     onTab: (Tab) -> Unit,
     ratio: Double?,
@@ -111,52 +117,83 @@ fun ControlPanel(
     onCompare: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
-    val edits = photo.edits
-    Column(modifier.background(MaterialTheme.colorScheme.surface)) {
-        PrimaryTabRow(tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
-            Tab.entries.forEach {
-                Tab(
-                    it == tab, { onTab(it) }, enabled = enabled, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(stringResource(it.title), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) },
-                )
-            }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            when (tab) {
-                Tab.CROP -> CropControls(photo, enabled, ratio, onRatio, actions)
-                Tab.CURVE -> {
-                    CurveControls(photo, enabled, actions)
-                    Text(stringResource(R.string.levels), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    val background = MaterialTheme.colorScheme.surface
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable
+    fun Title(@StringRes title: Int) = Text(stringResource(title), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+
+    Column(modifier.background(background)) {
+        PrimaryTabRow(tools.area.ordinal, containerColor = background) {
+            Area.entries.forEach {
+                // The usual padding beside a tab's text would cut the longer names.
+                Tab(it == tools.area, { tools.area = it }, enabled = enabled, unselectedContentColor = quiet) {
+                    Box(Modifier.height(48.dp), Alignment.Center) { Title(it.title) }
                 }
-                Tab.LIGHT -> Histogram(photo.picture.histogram, Modifier.fillMaxWidth().height(72.dp))
-                else -> {}
             }
-            tab.controls.forEach { control ->
-                LabelledSlider(
-                    stringResource(control.label), edits[control], control.min, control.max, control.neutral, control.step, enabled,
-                    { actions.edit(edits.with(control, it), true) }, actions.dragEnded,
-                )
-            }
-            if (tab == Tab.DETAIL) Hint(R.string.detail_hint)
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                {
-                    if (tab == Tab.CROP) onRatio(null)
-                    actions.edit(edits.reset(tab), false)
-                },
-                enabled = enabled && edits.reset(tab) != edits,
-            ) { Text(stringResource(R.string.reset)) }
-            if (tab != Tab.CROP) CompareButton(onCompare, Modifier.weight(1f))
+        if (tools.area == Area.ADJUST) {
+            SecondaryTabRow(tab.ordinal, containerColor = background) {
+                Tab.entries.forEach {
+                    Tab(it == tab, { onTab(it) }, enabled = enabled, unselectedContentColor = quiet, text = { Title(it.title) })
+                }
+            }
+        }
+        // Each part starts at its top.
+        key(tools.area, tab) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (tools.area) {
+                    Area.ADJUST -> Adjustments(photo, enabled, tab, ratio, onRatio, actions)
+                    Area.RETOUCH -> RetouchPanel(photo, enabled, tools)
+                    Area.SELECT -> SelectPanel(photo, enabled, tools, actions, onEditSelection = {
+                        tools.area = Area.ADJUST
+                        onTab(Tab.LIGHT)
+                    })
+                    Area.LAYERS -> LayersPanel(photo, enabled, tools, actions)
+                    Area.TEXT -> TextPanel(photo, enabled, tools, fonts, actions)
+                }
+            }
+        }
+        if (tools.area == Area.ADJUST) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    {
+                        if (tab == Tab.CROP) onRatio(null)
+                        actions.edit(photo.edits.reset(tab), false)
+                    },
+                    enabled = enabled && photo.edits.reset(tab) != photo.edits,
+                ) { Text(stringResource(R.string.reset)) }
+                if (tab != Tab.CROP) CompareButton(onCompare, Modifier.weight(1f))
+            }
         }
     }
+}
+
+@Composable
+private fun Adjustments(photo: Editing, enabled: Boolean, tab: Tab, ratio: Double?, onRatio: (Double?) -> Unit, actions: EditActions) {
+    if (tab == Tab.CROP) return CropControls(photo, enabled, ratio, onRatio, actions)
+    val layer = photo.layer
+    val adjustable = enabled && layer?.kind == LayerInfo.Kind.PIXELS
+    if (layer != null && photo.layers.list.size > 1) Text(stringResource(R.string.adjusts_layer, layer.name), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (layer != null && layer.kind != LayerInfo.Kind.PIXELS) Hint(R.string.only_pixels)
+    if (tab == Tab.LIGHT) Histogram(photo.picture.histogram, Modifier.fillMaxWidth().height(72.dp))
+    if (tab == Tab.CURVE) {
+        CurveControls(photo, adjustable, actions)
+        Text(stringResource(R.string.levels), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+    }
+    tab.controls.forEach { control ->
+        LabelledSlider(
+            stringResource(control.label), photo.edits[control], control.min, control.max, control.neutral, control.step, adjustable,
+            { actions.edit(photo.edits.with(control, it), true) }, actions.dragEnded,
+        )
+    }
+    if (tab == Tab.DETAIL) Hint(R.string.detail_hint)
 }
 
 @Composable
@@ -234,12 +271,12 @@ private fun CropControls(photo: Editing, enabled: Boolean, ratio: Double?, onRat
 private fun same(a: Double?, b: Double) = a != null && abs(a - b) < 1e-6
 
 @Composable
-private fun Hint(@StringRes text: Int) =
+internal fun Hint(@StringRes text: Int) =
     Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 
 /** A slider with its name and value. A tap on the value sets it back to [neutral]. */
 @Composable
-private fun LabelledSlider(
+internal fun LabelledSlider(
     name: String,
     value: Float,
     min: Float,

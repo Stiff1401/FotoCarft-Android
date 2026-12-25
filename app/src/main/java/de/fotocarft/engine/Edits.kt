@@ -3,27 +3,67 @@ package de.fotocarft.engine
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Everything the app can change about a photo; rust/src/edits.rs reads it. */
+/**
+ * What the app shows of a photo; rust/src/edits.rs reads it. [revision] names a state of the layers
+ * that the engine keeps; the crop and the looks are applied to it each time it is drawn.
+ */
 data class Edits(
     val geometry: Geometry = Geometry(),
+    val revision: Int = 0,
+    /** The chosen layer; the light and colour controls change its look. */
+    val layer: Long = 0,
+    /** By layer; a layer without a look is left out. */
+    val looks: Map<Long, Look> = emptyMap(),
+) {
+    val look get() = looks[layer] ?: Look()
+
+    fun with(look: Look, layer: Long = this.layer) = copy(looks = if (look == Look()) looks - layer else looks + (layer to look))
+
+    operator fun get(control: Control) = look[control]
+    fun with(control: Control, value: Float) = with(look.with(control, value))
+    fun curve(channel: Channel) = look.curve(channel)
+    fun with(channel: Channel, points: List<CurvePoint>) = with(look.with(channel, points))
+
+    /** After a step that made the crop part of the layers. */
+    fun after(done: Applied): Edits {
+        var next = copy(geometry = Geometry(), revision = done.revision, layer = done.layer, looks = looks - done.baked.toSet())
+        for ((from, to) in done.copied) looks[from]?.let { next = next.with(it, to) }
+        return next
+    }
+
+    /** With [pending], a step shown without taking it. */
+    fun toJson(pending: Action? = null): String = JSONObject()
+        .put("geometry", geometry.toJson())
+        .put("revision", revision)
+        .put("looks", JSONObject().apply { looks.forEach { (id, look) -> put(id.toString(), look.toJson()) } })
+        .apply { pending?.let { put("pending", it.toJson(layer)) } }
+        .toString()
+
+    companion object {
+        val NEUTRAL_CURVE = listOf(CurvePoint(0f, 0f), CurvePoint(255f, 255f))
+    }
+}
+
+/** Light, colour and detail of one layer. */
+data class Look(
     val values: Map<Control, Float> = emptyMap(),
     val curves: Map<Channel, List<CurvePoint>> = emptyMap(),
 ) {
     operator fun get(control: Control) = values[control] ?: control.neutral
 
-    /** A control at its neutral value is left out, so that equal edits compare equal. */
+    /** A control at its neutral value is left out, so that equal looks compare equal. */
     fun with(control: Control, value: Float) =
         copy(values = if (value == control.neutral) values - control else values + (control to value))
 
-    fun curve(channel: Channel) = curves[channel] ?: NEUTRAL_CURVE
+    fun curve(channel: Channel) = curves[channel] ?: Edits.NEUTRAL_CURVE
 
     fun with(channel: Channel, points: List<CurvePoint>) =
-        copy(curves = if (points == NEUTRAL_CURVE) curves - channel else curves + (channel to points))
+        copy(curves = if (points == Edits.NEUTRAL_CURVE) curves - channel else curves + (channel to points))
 
     fun without(controls: Collection<Control>) = copy(values = values - controls.toSet())
 
-    fun toJson(): String {
-        val json = JSONObject().put("geometry", geometry.toJson())
+    fun toJson(): JSONObject {
+        val json = JSONObject()
         for ((control, value) in values) {
             val target = control.group?.let { json.optJSONObject(it) ?: JSONObject().also { o -> json.put(it, o) } } ?: json
             target.put(control.key, value.toDouble())
@@ -35,11 +75,7 @@ data class Edits(
                 }
             })
         }
-        return json.toString()
-    }
-
-    companion object {
-        val NEUTRAL_CURVE = listOf(CurvePoint(0f, 0f), CurvePoint(255f, 255f))
+        return json
     }
 }
 

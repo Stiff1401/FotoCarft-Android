@@ -2,14 +2,16 @@
 
 Eine Foto-App für Android-Tablets mit dem Kern von [PhotoCraft](https://github.com/storytold/photocraft) und einer eigenen Oberfläche für Touch. Sie ist ein privates, inoffizielles Projekt und nicht mit ArtCraft oder Storytold verbunden.
 
-Version 0.2 öffnet Fotos (auch RAW, HEIC und PSD) und speichert das Ergebnis als neue Datei in `Bilder/FotoCarft`. Das Original bleibt unverändert. Sie kann:
+Version 0.3 öffnet Fotos (auch RAW, HEIC und PSD) und speichert das Ergebnis als neue Datei in `Bilder/FotoCarft`. Das Original bleibt unverändert. Sie kann:
 
 - zuschneiden, geraderichten, drehen und spiegeln
 - Licht, Farbe, Tonwerte und Kurven ändern
 - schärfen, Rauschen verringern, Struktur, Klarheit und Dunst anpassen
+- Flecken reparieren, Gegenstände entfernen, Stellen kopieren, rote Augen korrigieren, malen und radieren
+- Motive, Himmel und beliebige Bereiche auswählen und nur dort Licht und Farbe ändern
+- mit Ebenen, Masken, Mischmodi, Text und eingefügten Bildern arbeiten
+- PSD-Dateien mit Ebenen öffnen und speichern
 - jeden Schritt rückgängig machen
-
-PSD-Dateien mit Ebenen werden als ein Bild geöffnet.
 
 ## Aufbau
 

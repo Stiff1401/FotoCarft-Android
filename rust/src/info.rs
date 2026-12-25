@@ -1,6 +1,6 @@
 //! What the app shows about the layers of a revision.
 
-use photocraft_doc::{Document, Layer, LayerContent, LayerId};
+use photocraft_doc::{Document, Layer, LayerContent};
 use serde::Serialize;
 
 use crate::editor::{Editor, Result, message, session_with};
@@ -106,22 +106,6 @@ impl Editor {
         let info = self.info(0)?;
         let layer = info.layers.iter().find(|l| l.kind == Kind::Pixels && l.visible).or(info.layers.first());
         layer.map(|l| l.id).ok_or_else(|| "The file has no layers.".to_owned())
-    }
-
-    /// The bounds of a layer's pixels in fractions of the photo: left, top, right, bottom.
-    pub fn bounds(&self, revision: u32, layer: u64) -> Result<Option<[f64; 4]>> {
-        let doc = self.doc(revision)?;
-        let layer = doc.layer(LayerId(layer)).ok_or("The layer is gone.")?;
-        let rect = match &layer.content {
-            LayerContent::Raster(s) => s.content_bounds(),
-            LayerContent::Text(t) => match &t.cache {
-                Some(s) => s.content_bounds(),
-                None => return Ok(None),
-            },
-            _ => return Ok(None),
-        };
-        let (w, h) = (f64::from(doc.size.width), f64::from(doc.size.height));
-        Ok((!rect.is_empty()).then(|| [f64::from(rect.x0) / w, f64::from(rect.y0) / h, f64::from(rect.x1) / w, f64::from(rect.y1) / h]))
     }
 }
 
