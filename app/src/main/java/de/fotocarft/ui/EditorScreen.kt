@@ -14,26 +14,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -42,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,17 +48,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.fotocarft.EditorState
+import de.fotocarft.Editing
 import de.fotocarft.EditorViewModel
 import de.fotocarft.R
-import de.fotocarft.engine.Adjustments
-import kotlin.math.roundToInt
+import de.fotocarft.engine.Crop
+import de.fotocarft.engine.Edits
 
 @Composable
 fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> Unit) {
@@ -69,7 +67,7 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
     val snackbar = remember { SnackbarHostState() }
     // What to do once the person agrees to lose unsaved changes.
     var discarding by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun leavePhoto(action: () -> Unit) = if (state.unsaved) discarding = action else action()
+    fun leavePhoto(action: () -> Unit) = if (state.photo?.unsaved == true) discarding = action else action()
 
     val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::open) }
     val document = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let(model::open) }
@@ -86,7 +84,7 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
             model.messageShown()
         }
     }
-    BackHandler(state.unsaved) { discarding = { activity?.finish() } }
+    BackHandler(state.photo?.unsaved == true) { discarding = { activity?.finish() } }
 
     EditorContent(
         state = state,
@@ -95,7 +93,7 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
         // RAW and PSD files often have no image type, so every file can be chosen.
         onFile = { leavePhoto { document.launch(arrayOf("*/*")) } },
         onSave = model::save,
-        onAdjust = model::adjust,
+        actions = EditActions(model::edit, model::dragEnded, model::setCropping, model::undo, model::redo),
     )
 
     discarding?.let { action ->
@@ -114,6 +112,15 @@ fun EditorScreen(model: EditorViewModel, incoming: Uri?, onIncomingTaken: () -> 
     }
 }
 
+/** What the controls can do; see [EditorViewModel]. */
+class EditActions(
+    val edit: (Edits, dragging: Boolean) -> Unit,
+    val dragEnded: () -> Unit,
+    val setCropping: (Boolean) -> Unit,
+    val undo: () -> Unit,
+    val redo: () -> Unit,
+)
+
 @Composable
 fun EditorContent(
     state: EditorState,
@@ -121,14 +128,16 @@ fun EditorContent(
     onGallery: () -> Unit,
     onFile: () -> Unit,
     onSave: (String) -> Unit,
-    onAdjust: (Adjustments) -> Unit,
+    actions: EditActions,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.safeDrawingPadding()) {
-            if (state.hasPhoto) {
+            val photo = state.photo
+            if (photo != null) {
                 Column {
-                    TopBar(state, onGallery, onFile, onSave)
-                    Workspace(state, onAdjust)
+                    TopBar(photo, state.busy == null, onGallery, onFile, onSave, actions)
+                    // Each photo starts with the controls at rest.
+                    key(photo.id) { Workspace(photo, state.busy == null, actions) }
                 }
             } else {
                 StartScreen(state.busy == null, onGallery, onFile)
@@ -159,8 +168,14 @@ private fun StartScreen(enabled: Boolean, onGallery: () -> Unit, onFile: () -> U
 }
 
 @Composable
-private fun TopBar(state: EditorState, onGallery: () -> Unit, onFile: () -> Unit, onSave: (String) -> Unit) {
-    val enabled = state.busy == null
+private fun TopBar(
+    photo: Editing,
+    enabled: Boolean,
+    onGallery: () -> Unit,
+    onFile: () -> Unit,
+    onSave: (String) -> Unit,
+    actions: EditActions,
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -171,12 +186,18 @@ private fun TopBar(state: EditorState, onGallery: () -> Unit, onFile: () -> Unit
             listOf(R.string.open_gallery to onGallery, R.string.open_file to onFile),
         )
         Column(Modifier.weight(1f)) {
-            Text(state.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            Text(photo.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             Text(
-                "${state.width} × ${state.height}",
+                "${photo.width} × ${photo.height}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        IconButton(actions.undo, enabled = enabled && photo.undo.isNotEmpty()) {
+            Icon(painterResource(R.drawable.ic_undo), stringResource(R.string.undo))
+        }
+        IconButton(actions.redo, enabled = enabled && photo.redo.isNotEmpty()) {
+            Icon(painterResource(R.drawable.ic_redo), stringResource(R.string.redo))
         }
         MenuButton(
             R.string.save, enabled, primary = true,
@@ -207,77 +228,45 @@ private fun MenuButton(label: Int, enabled: Boolean, primary: Boolean, items: Li
 
 /** The photo with its controls: beside it on a wide screen, below it on a tall one. */
 @Composable
-private fun Workspace(state: EditorState, onAdjust: (Adjustments) -> Unit) {
+private fun Workspace(photo: Editing, enabled: Boolean, actions: EditActions) {
     var comparing by remember { mutableStateOf(false) }
-    val shown = (if (comparing) state.original else state.preview) ?: return
+    var tab by remember { mutableStateOf(Tab.LIGHT) }
+    var ratio by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(tab) { if (photo.cropping != (tab == Tab.CROP)) actions.setCropping(tab == Tab.CROP) }
+
+    @Composable
+    fun Photo(modifier: Modifier) {
+        val whole = photo.whole
+        // The frame fits only the photo it was drawn for, turned as it is now.
+        if (photo.cropping && whole != null && photo.wholeGeometry == photo.edits.geometry.copy(crop = null)) {
+            CropView(
+                whole.bitmap, photo.edits.geometry.crop ?: Crop.WHOLE, photo.edits.geometry.limits(photo.width, photo.height), ratio,
+                { crop, dragging -> if (enabled) actions.edit(photo.edits.withCrop(crop), dragging) },
+                modifier,
+            )
+        } else {
+            val picture = if (comparing) photo.original else photo.picture
+            PhotoView(picture.bitmap, photo.edits.geometry, modifier.padding(8.dp))
+        }
+    }
+
+    @Composable
+    fun Panel(modifier: Modifier) = ControlPanel(photo, enabled, tab, { tab = it }, ratio, { ratio = it }, actions, { comparing = it }, modifier)
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val panelHeight = maxHeight * 0.42f
         if (maxWidth > maxHeight) {
             Row {
-                PhotoView(shown, state.original, Modifier.weight(1f).fillMaxHeight().padding(8.dp))
-                Controls(state, onAdjust, { comparing = it }, Modifier.width(340.dp).fillMaxHeight())
+                Photo(Modifier.weight(1f).fillMaxHeight())
+                Panel(Modifier.width(380.dp).fillMaxHeight())
             }
         } else {
             Column {
-                PhotoView(shown, state.original, Modifier.weight(1f).fillMaxWidth().padding(8.dp))
-                Controls(state, onAdjust, { comparing = it }, Modifier.fillMaxWidth().heightIn(max = 340.dp))
+                Photo(Modifier.weight(1f).fillMaxWidth())
+                Panel(Modifier.fillMaxWidth().height(panelHeight))
             }
         }
     }
-}
-
-@Composable
-private fun Controls(state: EditorState, onAdjust: (Adjustments) -> Unit, onCompare: (Boolean) -> Unit, modifier: Modifier) {
-    val a = state.adjustments
-    val enabled = state.busy == null
-    Column(
-        modifier.background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.light), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            TextButton({ onAdjust(Adjustments()) }, enabled = enabled && a != Adjustments()) { Text(stringResource(R.string.reset)) }
-        }
-        Adjustment(R.string.brightness, a.brightness, Adjustments.BRIGHTNESS, enabled) { onAdjust(a.copy(brightness = it)) }
-        Adjustment(R.string.contrast, a.contrast, Adjustments.CONTRAST, enabled) { onAdjust(a.copy(contrast = it)) }
-        CompareButton(onCompare)
-    }
-}
-
-@Composable
-private fun Adjustment(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean, onChange: (Float) -> Unit) {
-    val name = stringResource(label)
-    Column {
-        Row {
-            Text(name, Modifier.weight(1f))
-            Text(value.roundToInt().let { if (it > 0) "+$it" else "$it" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        // Whole steps, as in PhotoCraft.
-        Slider(value, { onChange(it.roundToInt().toFloat()) }, Modifier.semantics { contentDescription = name }, enabled, range)
-    }
-}
-
-/** Shows the original while it is held down. */
-@Composable
-private fun CompareButton(onCompare: (Boolean) -> Unit) {
-    Text(
-        stringResource(R.string.compare),
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp))
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    onCompare(true)
-                    try {
-                        tryAwaitRelease()
-                    } finally {
-                        onCompare(false)
-                    }
-                })
-            }
-            .padding(vertical = 14.dp),
-        textAlign = TextAlign.Center,
-    )
 }
 
 @Composable

@@ -1,46 +1,58 @@
 //! One open photo, edited with the PhotoCraft engine.
 //!
-//! The photo is held twice: at full size, untouched, and as a preview small enough to redraw while
-//! a slider moves. An adjustment is an adjustment layer over the preview; saving puts the same layer
-//! over the full-size photo, so the pixels that were opened never change.
+//! The photo that was opened never changes. Each request starts from it and runs PhotoCraft
+//! commands for the whole set of [`Edits`]: on a small copy to show the result, on the full-size
+//! photo to save it. The copies share pixels until a command writes them, so starting over is cheap.
 
 use photocraft_doc::Document;
 use photocraft_engine::{Session, color_cmds::ColorExt};
 use photocraft_io::{ExportOptions, ImportOptions};
-use serde_json::json;
+use serde_json::{Value, json};
 
-/// Longest side of the preview, in pixels.
+use crate::edits::{Crop, Curves, Develop, Edits, Geometry, Levels};
+
+/// Longest side of the picture shown when the controls rest, in pixels.
 pub const PREVIEW_SIDE: u32 = 2048;
+/// Longest side of the picture shown while a control moves.
+pub const DRAFT_SIDE: u32 = 900;
 
 pub type Result<T> = std::result::Result<T, String>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Adjustments {
-    /// -150 to 150.
-    pub brightness: f32,
-    /// -50 to 100.
-    pub contrast: f32,
+/// A picture for the screen: sRGB RGBA with premultiplied alpha, rows without padding, as an
+/// Android `ARGB_8888` bitmap holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
 }
 
-impl Adjustments {
-    fn clamped(self) -> Self {
-        let clean = |v: f32, lo: f32, hi: f32| if v.is_finite() { v.clamp(lo, hi) } else { 0.0 };
-        Self { brightness: clean(self.brightness, -150.0, 150.0), contrast: clean(self.contrast, -50.0, 100.0) }
+impl Picture {
+    /// 256 counts each of red, green and blue.
+    pub fn histogram(&self) -> [i32; 768] {
+        let mut counts = [0; 768];
+        for px in self.pixels.chunks_exact(4) {
+            for c in 0..3 {
+                counts[c * 256 + usize::from(px[c])] += 1;
+            }
+        }
+        counts
     }
+}
 
-    fn is_neutral(self) -> bool {
-        self == Self::default()
-    }
-
-    fn params(self) -> serde_json::Value {
-        json!({"brightness": self.brightness, "contrast": self.contrast, "legacy": false})
-    }
+/// A smaller copy of the photo, with the last results of the slower steps.
+struct Proxy {
+    photo: Document,
+    /// Its size relative to the original.
+    scale: f64,
+    placed: Option<(Geometry, Document)>,
+    developed: Option<(Develop, Document)>,
 }
 
 pub struct Editor {
     original: Document,
-    preview: Session,
-    adjustments: Adjustments,
+    preview: Proxy,
+    draft: Proxy,
     warnings: Vec<String>,
 }
 
@@ -54,11 +66,124 @@ fn session_with(doc: Document) -> Session {
     session
 }
 
-/// Puts the adjustment layer on top of every other layer.
-fn add_adjustment_layer(session: &mut Session, adjustments: Adjustments) -> Result<()> {
-    let top = session.active().and_then(|st| st.doc.layers.last().map(|l| l.id));
-    session.set_active_layer(top);
-    session.execute("layer.newAdjustmentLayer.brightnessContrast", adjustments.params()).map(drop).map_err(message)
+/// `doc` after `steps`; without any, `doc` as it is.
+fn edited(doc: &Document, steps: Vec<(&str, Value)>) -> Result<Document> {
+    if steps.is_empty() {
+        return Ok(doc.clone());
+    }
+    let mut session = session_with(doc.clone());
+    for (command, params) in steps {
+        session.execute(command, params).map_err(message)?;
+    }
+    session.active().map(|st| (*st.doc).clone()).ok_or_else(|| "No photo is open.".to_owned())
+}
+
+fn placed(doc: &Document, geometry: &Geometry) -> Result<Document> {
+    let mut steps = Vec::new();
+    match geometry.turns % 4 {
+        1 => steps.push(("image.imageRotation.90cw", json!({}))),
+        2 => steps.push(("image.imageRotation.180", json!({}))),
+        3 => steps.push(("image.imageRotation.90ccw", json!({}))),
+        _ => {}
+    }
+    if geometry.mirrored {
+        steps.push(("image.imageRotation.flipCanvasHorizontal", json!({})));
+    }
+    if let Some(crop) = geometry.crop {
+        let (w, h) = (f64::from(doc.size.width), f64::from(doc.size.height));
+        let (w, h) = if geometry.turns % 2 == 1 { (h, w) } else { (w, h) };
+        steps.push(("image.crop", crop_params(crop, w, h)?));
+    }
+    edited(doc, steps)
+}
+
+fn crop_params(crop: Crop, w: f64, h: f64) -> Result<Value> {
+    let Crop { x, y, width, height, angle } = crop;
+    if ![x, y, width, height, angle].iter().all(|v| v.is_finite()) || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+        return Err("The crop is not inside the photo.".to_owned());
+    }
+    let (cw, ch) = ((width * w).round().clamp(1.0, w.hypot(h)), (height * h).round().clamp(1.0, w.hypot(h)));
+    let mut left = (x * w - cw / 2.0).round();
+    let mut top = (y * h - ch / 2.0).round();
+    if angle == 0.0 {
+        // Rounding must not reach past the photo's edge.
+        left = left.clamp(0.0, (w - cw).max(0.0));
+        top = top.clamp(0.0, (h - ch).max(0.0));
+    }
+    // The engine turns the frame clockwise over the photo; here the photo turns under the frame.
+    Ok(json!({"x": left, "y": top, "width": cw, "height": ch, "angle": -angle}))
+}
+
+/// `scale` is the size of `doc` relative to the original: what sharpening reaches shrinks with it.
+fn developed(doc: &Document, develop: &Develop, scale: f64) -> Result<Document> {
+    if develop.is_neutral() {
+        return Ok(doc.clone());
+    }
+    let mut settings = *develop;
+    settings.sharpen_radius = (f64::from(develop.sharpen_radius) * scale).clamp(0.5, 3.0) as f32;
+    edited(doc, vec![("filter.cameraRaw", serde_json::to_value(settings).map_err(message)?)])
+}
+
+/// Levels, curves and brightness as adjustment layers over the photo.
+fn toned(doc: &Document, edits: &Edits) -> Result<Document> {
+    let mut steps = Vec::new();
+    if edits.levels != Levels::default() {
+        steps.push(("layer.newAdjustmentLayer.levels", serde_json::to_value(edits.levels).map_err(message)?));
+    }
+    if edits.curves != Curves::default() {
+        let mut params = json!({});
+        for (key, points) in [("points", &edits.curves.all), ("red", &edits.curves.red), ("green", &edits.curves.green), ("blue", &edits.curves.blue)] {
+            if !points.is_empty() {
+                params[key] = json!(points);
+            }
+        }
+        steps.push(("layer.newAdjustmentLayer.curves", params));
+    }
+    if (edits.brightness, edits.contrast) != (0.0, 0.0) {
+        steps.push(("layer.newAdjustmentLayer.brightnessContrast", json!({"brightness": edits.brightness, "contrast": edits.contrast, "legacy": false})));
+    }
+    edited(doc, steps)
+}
+
+fn drawn(doc: Document) -> Result<Picture> {
+    let session = session_with(doc);
+    let doc = &session.active().ok_or("No photo is open.")?.doc;
+    let (width, height) = (doc.size.width, doc.size.height);
+    let bounds = photocraft_geom::Rect { x0: 0, y0: 0, x1: width as i32, y1: height as i32 };
+    let mut pixels = session.color().canvas_display(doc).map_err(message)?.to_rgba8(&photocraft_compose::render(doc, bounds)).pixels;
+    for px in pixels.chunks_exact_mut(4).filter(|px| px[3] != 255) {
+        let a = u16::from(px[3]);
+        for c in &mut px[..3] {
+            *c = ((u16::from(*c) * a + 127) / 255) as u8;
+        }
+    }
+    Ok(Picture { width, height, pixels })
+}
+
+impl Proxy {
+    fn new(photo: &Document, side: u32) -> Result<Self> {
+        let (w, h) = (photo.size.width, photo.size.height);
+        let longest = w.max(h);
+        if longest <= side {
+            return Ok(Self { photo: photo.clone(), scale: 1.0, placed: None, developed: None });
+        }
+        let scaled = |v: u32| ((u64::from(v) * u64::from(side) / u64::from(longest)) as u32).max(1);
+        let small = edited(photo, vec![("image.imageSize", json!({"width": scaled(w), "height": scaled(h), "resample": "bilinear"}))])?;
+        Ok(Self { photo: small, scale: f64::from(side) / f64::from(longest), placed: None, developed: None })
+    }
+
+    fn draw(&mut self, edits: &Edits) -> Result<Picture> {
+        if self.placed.as_ref().is_none_or(|(geometry, _)| *geometry != edits.geometry) {
+            self.developed = None;
+            self.placed = Some((edits.geometry.clone(), placed(&self.photo, &edits.geometry)?));
+        }
+        let (_, placed) = self.placed.as_ref().ok_or("No photo is open.")?;
+        if self.developed.as_ref().is_none_or(|(develop, _)| *develop != edits.develop) {
+            self.developed = Some((edits.develop, developed(placed, &edits.develop, self.scale)?));
+        }
+        let (_, developed) = self.developed.as_ref().ok_or("No photo is open.")?;
+        drawn(toned(developed, edits)?)
+    }
 }
 
 impl Editor {
@@ -70,67 +195,40 @@ impl Editor {
         if damaged {
             warnings.push("The file is damaged; some of it could not be read.".to_owned());
         }
-        let original = imported.document;
-        let mut preview = session_with(original.clone());
-        let (w, h) = (original.size.width, original.size.height);
-        let longest = w.max(h);
-        if longest > PREVIEW_SIDE {
-            let scaled = |v: u32| ((u64::from(v) * u64::from(PREVIEW_SIDE) / u64::from(longest)) as u32).max(1);
-            preview.execute("image.imageSize", json!({"width": scaled(w), "height": scaled(h), "resample": "bilinear"})).map_err(message)?;
+        let mut steps = Vec::new();
+        // The adjustments work on a photo, so a layered file is opened as the picture it shows.
+        if imported.document.layers.len() > 1 || imported.document.layers.iter().any(|l| !matches!(l.content, photocraft_doc::LayerContent::Raster(_))) {
+            steps.push(("layer.flattenImage", json!({})));
         }
-        add_adjustment_layer(&mut preview, Adjustments::default())?;
-        Ok(Self { original, preview, adjustments: Adjustments::default(), warnings })
+        // They are defined for RGB.
+        if imported.document.mode != photocraft_color::ColorMode::Rgb {
+            steps.push(("image.mode.rgb", json!({})));
+        }
+        let original = edited(&imported.document, steps)?;
+        let preview = Proxy::new(&original, PREVIEW_SIDE)?;
+        let draft = Proxy::new(&preview.photo, DRAFT_SIDE)?;
+        let draft = Proxy { scale: draft.scale * preview.scale, ..draft };
+        Ok(Self { original, preview, draft, warnings })
     }
 
     pub fn size(&self) -> (u32, u32) {
         (self.original.size.width, self.original.size.height)
     }
 
-    pub fn preview_size(&self) -> (u32, u32) {
-        self.preview.active().map_or((0, 0), |st| (st.doc.size.width, st.doc.size.height))
-    }
-
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
 
-    pub fn adjust(&mut self, adjustments: Adjustments) -> Result<()> {
-        let adjustments = adjustments.clamped();
-        if adjustments != self.adjustments {
-            self.preview.execute("layer.setAdjustment", adjustments.params()).map_err(message)?;
-            self.adjustments = adjustments;
-        }
-        Ok(())
+    /// The photo with `edits`; `draft` trades detail for speed.
+    pub fn draw(&mut self, edits: &Edits, draft: bool) -> Result<Picture> {
+        if draft { self.draft.draw(edits) } else { self.preview.draw(edits) }
     }
 
-    /// Draws the preview into `out` as sRGB RGBA with premultiplied alpha, rows without padding:
-    /// what an Android `ARGB_8888` bitmap holds.
-    pub fn render_preview(&self, out: &mut [u8]) -> Result<()> {
-        let st = self.preview.active().ok_or("No photo is open.")?;
-        let bounds = photocraft_geom::Rect { x0: 0, y0: 0, x1: st.doc.size.width as i32, y1: st.doc.size.height as i32 };
-        let image = self.preview.color().canvas_display(&st.doc).map_err(message)?.to_rgba8(&photocraft_compose::render(&st.doc, bounds));
-        if image.pixels.len() != out.len() {
-            return Err(format!("The preview needs {} bytes, not {}.", image.pixels.len(), out.len()));
-        }
-        for (src, dst) in image.pixels.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
-            let a = u16::from(src[3]);
-            for i in 0..3 {
-                dst[i] = ((u16::from(src[i]) * a + 127) / 255) as u8;
-            }
-            dst[3] = src[3];
-        }
-        Ok(())
-    }
-
-    /// The full-size photo with its adjustments, encoded as the format `extension` names.
-    pub fn export(&self, extension: &str, jpeg_quality: u8) -> Result<Vec<u8>> {
-        let mut session = session_with(self.original.clone());
-        if !self.adjustments.is_neutral() {
-            add_adjustment_layer(&mut session, self.adjustments)?;
-        }
-        let st = session.active().ok_or("No photo is open.")?;
+    /// The full-size photo with `edits`, encoded as the format `extension` names.
+    pub fn export(&self, edits: &Edits, extension: &str, jpeg_quality: u8) -> Result<Vec<u8>> {
+        let doc = toned(&developed(&placed(&self.original, &edits.geometry)?, &edits.develop, 1.0)?, edits)?;
         let mut options = ExportOptions::default();
         options.encode.jpeg_quality = jpeg_quality.clamp(1, 100);
-        photocraft_io::export(&st.doc, extension, &options).map(|r| r.bytes).map_err(message)
+        photocraft_io::export(&doc, extension, &options).map(|r| r.bytes).map_err(message)
     }
 }

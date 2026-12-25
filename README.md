@@ -2,7 +2,14 @@
 
 Eine Foto-App für Android-Tablets mit dem Kern von [PhotoCraft](https://github.com/storytold/photocraft) und einer eigenen Oberfläche für Touch. Sie ist ein privates, inoffizielles Projekt und nicht mit ArtCraft oder Storytold verbunden.
 
-Version 0.1 öffnet ein Foto, ändert Helligkeit und Kontrast und speichert das Ergebnis als neue Datei in `Bilder/FotoCarft`. Das Original bleibt unverändert.
+Version 0.2 öffnet Fotos (auch RAW, HEIC und PSD) und speichert das Ergebnis als neue Datei in `Bilder/FotoCarft`. Das Original bleibt unverändert. Sie kann:
+
+- zuschneiden, geraderichten, drehen und spiegeln
+- Licht, Farbe, Tonwerte und Kurven ändern
+- schärfen, Rauschen verringern, Struktur, Klarheit und Dunst anpassen
+- jeden Schritt rückgängig machen
+
+PSD-Dateien mit Ebenen werden als ein Bild geöffnet.
 
 ## Aufbau
 
@@ -28,6 +35,8 @@ Die APK liegt dann in `app/build/outputs/apk/release/`. Ohne eigene Signaturdate
 ```
 
 Die App-Tests laufen auf dem Computer mit dem echten Kern, den `cargo build` dafür baut. `FOTOCARFT_TEST_PHOTO` nennt ein eigenes Testfoto, `FOTOCARFT_SCREENSHOTS` einen Ordner für Bildschirmfotos.
+
+`FOTOCARFT_TEST_FILES` nennt einen Ordner mit eigenen Fotos für `cargo test`, die dann alle geöffnet, bearbeitet und gespeichert werden. `cargo run --release --example timing foto.jpg` misst die Geschwindigkeit des Kerns.
 
 ## Lizenz
 

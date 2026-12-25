@@ -1743,14 +1743,17 @@ dependencies = [
 
 [[package]]
 name = "fotocarft-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jni",
+ "photocraft-color",
  "photocraft-compose",
  "photocraft-doc",
  "photocraft-engine",
  "photocraft-geom",
  "photocraft-io",
+ "photocraft-raw",
+ "serde",
  "serde_json",
 ]
 
@@ -3583,6 +3586,8 @@ source = "git+https://github.com/storytold/photocraft?rev=25d9a58c068bbb9594c2d9
 dependencies = [
  "craft-develop",
  "craft-raw",
+ "flate2",
+ "image",
  "rayon",
 ]
 

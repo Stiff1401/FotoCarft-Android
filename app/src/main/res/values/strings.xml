@@ -8,9 +8,6 @@
     <string name="save_jpg">Als JPG speichern</string>
     <string name="save_png">Als PNG speichern</string>
     <string name="start_hint">Öffne ein Foto, um es zu bearbeiten. Dein Original bleibt unverändert.</string>
-    <string name="light">Licht</string>
-    <string name="brightness">Helligkeit</string>
-    <string name="contrast">Kontrast</string>
     <string name="reset">Zurücksetzen</string>
     <string name="compare">Zum Vergleichen halten</string>
     <string name="photo">Foto</string>
@@ -25,4 +22,53 @@
     <string name="discard_text">Die Änderungen an diesem Foto sind noch nicht gespeichert.</string>
     <string name="discard">Verwerfen</string>
     <string name="cancel">Abbrechen</string>
+
+    <string name="undo">Rückgängig</string>
+    <string name="redo">Wiederholen</string>
+
+    <string name="tab_crop">Schnitt</string>
+    <string name="tab_light">Licht</string>
+    <string name="tab_color">Farbe</string>
+    <string name="tab_curve">Kurve</string>
+    <string name="tab_detail">Details</string>
+
+    <string name="exposure">Belichtung</string>
+    <string name="brightness">Helligkeit</string>
+    <string name="contrast">Kontrast</string>
+    <string name="highlights">Lichter</string>
+    <string name="shadows">Tiefen</string>
+    <string name="whites">Weiß</string>
+    <string name="blacks">Schwarz</string>
+    <string name="temperature">Temperatur</string>
+    <string name="tint">Tönung</string>
+    <string name="vibrance">Dynamik</string>
+    <string name="saturation">Sättigung</string>
+    <string name="levels">Tonwerte</string>
+    <string name="levels_black">Schwarzpunkt</string>
+    <string name="levels_gamma">Mitteltöne</string>
+    <string name="levels_white">Weißpunkt</string>
+    <string name="texture">Struktur</string>
+    <string name="clarity">Klarheit</string>
+    <string name="dehaze">Dunst entfernen</string>
+    <string name="sharpen">Schärfen</string>
+    <string name="sharpen_radius">Schärferadius</string>
+    <string name="noise">Rauschen verringern</string>
+    <string name="color_noise">Farbrauschen verringern</string>
+    <string name="detail_hint">Schärfe und Rauschen wirken in der verkleinerten Ansicht etwas anders als im gespeicherten Foto.</string>
+
+    <string name="curve_all">Alle</string>
+    <string name="curve_red">Rot</string>
+    <string name="curve_green">Grün</string>
+    <string name="curve_blue">Blau</string>
+    <string name="curve_hint">Tippe, um einen Punkt zu setzen. Doppeltippe auf einen Punkt, um ihn zu löschen.</string>
+    <string name="histogram">Histogramm</string>
+
+    <string name="crop_frame">Zuschneiderahmen</string>
+    <string name="ratio">Seitenverhältnis</string>
+    <string name="ratio_free">Frei</string>
+    <string name="ratio_original">Original</string>
+    <string name="swap_ratio">Hoch- und Querformat tauschen</string>
+    <string name="straighten">Geraderichten</string>
+    <string name="turn">Drehen</string>
+    <string name="mirror">Spiegeln</string>
 </resources>

@@ -1,13 +1,14 @@
 package de.fotocarft
 
 import android.app.Application
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import de.fotocarft.engine.Adjustments
+import de.fotocarft.engine.Edits
+import de.fotocarft.engine.Geometry
 import de.fotocarft.engine.Photo
+import de.fotocarft.engine.Picture
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,21 +19,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
+/** An open photo and its edits. */
+data class Editing(
+    val id: Long,
+    val name: String,
+    val width: Int,
+    val height: Int,
+    /** As opened, for comparing. */
+    val original: Picture,
+    val picture: Picture,
+    val edits: Edits = Edits(),
+    /** The edits of the last saved copy. */
+    val saved: Edits = Edits(),
+    /** Whether the crop is being set. */
+    val cropping: Boolean = false,
+    /** While it is: the photo without its crop, to put the frame on, and how that one is placed. */
+    val whole: Picture? = null,
+    val wholeGeometry: Geometry = Geometry(),
+    val undo: List<Edits> = emptyList(),
+    val redo: List<Edits> = emptyList(),
+) {
+    val unsaved get() = edits != saved
+}
+
 data class EditorState(
-    val name: String? = null,
-    val width: Int = 0,
-    val height: Int = 0,
-    val original: Bitmap? = null,
-    val preview: Bitmap? = null,
-    val adjustments: Adjustments = Adjustments(),
-    /** The adjustments of the last saved copy. */
-    val saved: Adjustments = Adjustments(),
+    val photo: Editing? = null,
     @param:StringRes val busy: Int? = null,
     val message: String? = null,
-) {
-    val hasPhoto get() = preview != null
-    val unsaved get() = hasPhoto && adjustments != saved
-}
+)
 
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val files = PhotoFiles(app.contentResolver)
@@ -46,45 +60,95 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
 
+    /** The edits before the running drag of a control, until it ends. */
+    private var beforeDrag: Edits? = null
+    private var opened = 0L
+
     fun open(uri: Uri) = work(R.string.opening, R.string.open_failed) {
         val name = files.name(uri)
-        val opened = Photo.open(name, files.read(uri))
-        val original = try {
-            opened.render(Adjustments())
+        val next = Photo.open(name, files.read(uri))
+        val picture = try {
+            next.draw(Edits())
         } catch (e: Throwable) {
-            opened.close()
+            next.close()
             throw e
         }
         photo?.close()
-        photo = opened
-        _state.update { EditorState(name, opened.width, opened.height, original, original, busy = it.busy) }
+        photo = next
+        beforeDrag = null
+        _state.update { it.copy(photo = Editing(++opened, name, next.width, next.height, picture, picture)) }
     }
 
     fun save(extension: String) = work(R.string.saving, R.string.save_failed) {
-        val current = photo ?: return@work
-        val (name, adjustments) = _state.value.let { (it.name ?: "foto").substringBeforeLast('.') to it.adjustments }
-        val file = files.saveToGallery("${name}_bearbeitet", extension, current.export(adjustments, extension))
-        _state.update { it.copy(saved = adjustments, message = text(R.string.saved, file)) }
+        val editing = _state.value.photo ?: return@work
+        val bytes = photo?.export(editing.edits, extension) ?: return@work
+        val file = files.saveToGallery("${editing.name.substringBeforeLast('.')}_bearbeitet", extension, bytes)
+        _state.update { it.copy(photo = it.photo?.copy(saved = editing.edits), message = text(R.string.saved, file)) }
     }
 
-    fun adjust(adjustments: Adjustments) {
+    /** Shows [edits]. While [dragging], quickly; the whole drag becomes one step to undo. */
+    fun edit(edits: Edits, dragging: Boolean = false) {
+        val editing = _state.value.photo ?: return
         if (_state.value.busy != null) return
-        _state.update { it.copy(adjustments = adjustments) }
-        if (!rendering) render()
+        val before = beforeDrag ?: editing.edits
+        beforeDrag = if (dragging) before else null
+        change {
+            if (dragging || edits == before) it.copy(edits = edits)
+            else it.copy(edits = edits, undo = (it.undo + before).takeLast(MAX_UNDO), redo = emptyList())
+        }
     }
+
+    /** The last drag is over. */
+    fun dragEnded() {
+        if (beforeDrag != null) _state.value.photo?.let { edit(it.edits) }
+    }
+
+    fun undo() = change {
+        beforeDrag = null
+        if (it.undo.isEmpty()) it else it.copy(edits = it.undo.last(), undo = it.undo.dropLast(1), redo = it.redo + it.edits)
+    }
+
+    fun redo() = change {
+        beforeDrag = null
+        if (it.redo.isEmpty()) it else it.copy(edits = it.redo.last(), redo = it.redo.dropLast(1), undo = it.undo + it.edits)
+    }
+
+    /** Shows the whole photo to put a crop frame on, or the cropped one again. */
+    fun setCropping(cropping: Boolean) = change { it.copy(cropping = cropping, whole = null) }
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    /** Draws until the preview shows the newest adjustments, skipping those a drag has passed. */
+    private fun change(f: (Editing) -> Editing) {
+        if (_state.value.busy != null) return
+        _state.update { it.copy(photo = it.photo?.let(f)) }
+        if (!rendering) render()
+    }
+
+    /** What has to be drawn: with a crop frame open, the photo without its crop. */
+    private data class Wanted(val id: Long, val edits: Edits, val cropping: Boolean, val draft: Boolean)
+
+    private fun wanted() = _state.value.photo?.run {
+        val shown = if (cropping) edits.copy(geometry = edits.geometry.copy(crop = null)) else edits
+        Wanted(id, shown, cropping, draft = beforeDrag != null)
+    }
+
+    /** Draws until the screen shows the newest edits, skipping those a drag has passed. */
     private fun render() {
         rendering = true
         viewModelScope.launch {
             try {
                 do {
-                    val wanted = _state.value.adjustments
-                    val bitmap = withContext(engine) { photo?.render(wanted) } ?: break
-                    _state.update { if (it.busy == R.string.opening) it else it.copy(preview = bitmap) }
-                } while (_state.value.adjustments != wanted)
+                    val wanted = wanted() ?: break
+                    val picture = withContext(engine) { photo?.draw(wanted.edits, wanted.draft) } ?: break
+                    _state.update { state ->
+                        val editing = state.photo?.takeIf { it.id == wanted.id && it.cropping == wanted.cropping }
+                        when {
+                            editing == null -> state
+                            wanted.cropping -> state.copy(photo = editing.copy(whole = picture, wholeGeometry = wanted.edits.geometry))
+                            else -> state.copy(photo = editing.copy(picture = picture))
+                        }
+                    }
+                } while (wanted() != wanted)
             } catch (e: Exception) {
                 fail(R.string.edit_failed, e)
             } catch (e: OutOfMemoryError) {
@@ -121,5 +185,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         executor.execute { photo?.close() }
         executor.shutdown()
+    }
+
+    private companion object {
+        const val MAX_UNDO = 100
     }
 }

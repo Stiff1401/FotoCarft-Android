@@ -4,39 +4,33 @@ import android.graphics.Bitmap
 import org.json.JSONObject
 import java.nio.ByteBuffer
 
-data class Adjustments(val brightness: Float = 0f, val contrast: Float = 0f) {
-    companion object {
-        val BRIGHTNESS = -150f..150f
-        val CONTRAST = -50f..100f
-    }
-}
+/** The photo with some edits. [histogram] holds 256 counts each of red, green and blue. */
+class Picture(val bitmap: Bitmap, val histogram: IntArray)
 
 /** A photo open in the PhotoCraft engine. Its calls block, so make them from one background thread. */
 class Photo private constructor(private var handle: Long) : AutoCloseable {
     val width: Int
     val height: Int
-    private val previewWidth: Int
-    private val previewHeight: Int
-    private val pixels: ByteBuffer
 
     init {
         val info = JSONObject(NativeEngine.info(handle))
         width = info.getInt("width")
         height = info.getInt("height")
-        previewWidth = info.getInt("previewWidth")
-        previewHeight = info.getInt("previewHeight")
-        pixels = ByteBuffer.allocateDirect(previewWidth * previewHeight * 4)
     }
 
-    fun render(adjustments: Adjustments): Bitmap {
-        NativeEngine.render(handle, adjustments.brightness, adjustments.contrast, pixels)
-        pixels.rewind()
-        return Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+    /** A [draft] is smaller and quicker, for while a control moves. */
+    fun draw(edits: Edits, draft: Boolean = false): Picture {
+        val size = IntArray(2)
+        val histogram = IntArray(3 * 256)
+        val pixels = NativeEngine.draw(handle, edits.toJson(), draft, size, histogram)
+        val bitmap = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888)
+        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
+        return Picture(bitmap, histogram)
     }
 
     /** The full-size photo as a file; [extension] is `jpg` or `png`. */
-    fun export(adjustments: Adjustments, extension: String): ByteArray =
-        NativeEngine.export(handle, adjustments.brightness, adjustments.contrast, extension, JPEG_QUALITY)
+    fun export(edits: Edits, extension: String): ByteArray =
+        NativeEngine.export(handle, edits.toJson(), extension, JPEG_QUALITY)
 
     override fun close() {
         NativeEngine.close(handle)
