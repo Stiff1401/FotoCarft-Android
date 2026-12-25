@@ -3,10 +3,28 @@
 
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeMap;
+
+use crate::steps::Step;
+
+/// What the screen shows: one revision of the layers, and what is applied to it each time it is
+/// drawn.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct Edits {
+    /// The state of the layers, as [`crate::Editor::apply`] numbers them; 0 is the opened photo.
+    pub revision: u32,
     pub geometry: Geometry,
+    /// By layer id.
+    pub looks: BTreeMap<u64, Look>,
+    /// A step still under way, shown but not kept.
+    pub pending: Option<Step>,
+}
+
+/// Light, colour and detail of one pixel layer.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Look {
     pub develop: Develop,
     pub levels: Levels,
     pub curves: Curves,

@@ -1,6 +1,6 @@
 [package]
 name = "fotocarft-core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -17,6 +17,7 @@ photocraft-compose = { git = "https://github.com/storytold/photocraft", rev = "2
 photocraft-doc = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 photocraft-color = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
+photocraft-text = { git = "https://github.com/storytold/photocraft", rev = "25d9a58c068bbb9594c2d9cda7e066101e1ef653" }
 jni = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

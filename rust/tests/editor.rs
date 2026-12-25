@@ -1,4 +1,4 @@
-use fotocarft::edits::{Crop, Curves, Develop, Edits, Geometry, Levels};
+use fotocarft::edits::{Crop, Curves, Develop, Edits, Geometry, Levels, Look};
 use fotocarft::{Editor, PREVIEW_SIDE, Picture};
 use photocraft_engine::Session;
 use serde_json::json;
@@ -20,6 +20,11 @@ fn open(name: &str, bytes: &[u8]) -> Editor {
     Editor::open(name, bytes).unwrap()
 }
 
+/// Edits that give `look` to the only layer of `e`.
+fn looking(e: &Editor, look: Look) -> Edits {
+    Edits { looks: [(e.first_layer().unwrap(), look)].into(), ..Default::default() }
+}
+
 /// The colour at a place given in fractions of the picture.
 fn at(p: &Picture, x: f64, y: f64) -> [i32; 3] {
     let (px, py) = ((f64::from(p.width) * x) as usize, (f64::from(p.height) * y) as usize);
@@ -38,12 +43,12 @@ const BLUE: [i32; 3] = [60, 60, 180];
 #[test]
 fn a_large_photo_is_shown_small_and_saved_at_full_size() {
     let mut e = open("a.jpg", &quarters(3000, 1500, "jpg"));
-    assert_eq!(e.size(), (3000, 1500));
+    assert_eq!(e.size(0).unwrap(), (3000, 1500));
     let shown = e.draw(&Edits::default(), false).unwrap();
     assert_eq!((shown.width, shown.height), (PREVIEW_SIDE, PREVIEW_SIDE / 2));
     assert!(e.draw(&Edits::default(), true).unwrap().width < shown.width);
     let saved = open("b.jpg", &e.export(&Edits::default(), "jpg", 95).unwrap());
-    assert_eq!(saved.size(), (3000, 1500));
+    assert_eq!(saved.size(0).unwrap(), (3000, 1500));
 }
 
 #[test]
@@ -64,7 +69,7 @@ fn a_crop_keeps_the_part_it_frames() {
     let p = e.draw(&edits, false).unwrap();
     assert_eq!((p.width, p.height), (160, 80));
     assert!(near(at(&p, 0.05, 0.05), GREEN) && near(at(&p, 0.95, 0.95), GREEN));
-    assert_eq!(open("b.png", &e.export(&edits, "png", 95).unwrap()).size(), (160, 80));
+    assert_eq!(open("b.png", &e.export(&edits, "png", 95).unwrap()).size(0).unwrap(), (160, 80));
 }
 
 #[test]
@@ -83,30 +88,31 @@ fn every_light_and_colour_control_does_what_its_name_says() {
     let mut e = open("a.png", &quarters(400, 400, "png"));
     let light = |p: &Picture| at(p, 0.75, 0.75).iter().sum::<i32>();
     let before = e.draw(&Edits::default(), false).unwrap();
-    let mut with = |edits: Edits| e.draw(&edits, false).unwrap();
-    let develop = |d: Develop| Edits { develop: d, ..Default::default() };
+    let layer = e.first_layer().unwrap();
+    let mut with = |look: Look| e.draw(&Edits { looks: [(layer, look)].into(), ..Default::default() }, false).unwrap();
+    let develop = |d: Develop| Look { develop: d, ..Default::default() };
 
     assert!(light(&with(develop(Develop { exposure: 0.5, ..Default::default() }))) > light(&before));
     assert!(light(&with(develop(Develop { highlights: -80.0, ..Default::default() }))) < light(&before));
-    assert!(light(&with(Edits { brightness: 40.0, ..Default::default() })) > light(&before));
-    assert!(light(&with(Edits { levels: Levels { in_white: 200.0, ..Default::default() }, ..Default::default() })) > light(&before));
+    assert!(light(&with(Look { brightness: 40.0, ..Default::default() })) > light(&before));
+    assert!(light(&with(Look { levels: Levels { in_white: 200.0, ..Default::default() }, ..Default::default() })) > light(&before));
     let curve = Curves { all: vec![[0.0, 0.0], [128.0, 90.0], [255.0, 255.0]], ..Default::default() };
-    assert!(light(&with(Edits { curves: curve, ..Default::default() })) < light(&before));
+    assert!(light(&with(Look { curves: curve, ..Default::default() })) < light(&before));
     let red = Curves { red: vec![[0.0, 0.0], [128.0, 170.0], [255.0, 255.0]], ..Default::default() };
-    let p = at(&with(Edits { curves: red, ..Default::default() }), 0.75, 0.75);
+    let p = at(&with(Look { curves: red, ..Default::default() }), 0.75, 0.75);
     assert!(p[0] > p[1] + 10 && p[1] == p[2], "{p:?}");
     let warm = at(&with(develop(Develop { temperature: 50.0, ..Default::default() })), 0.75, 0.75);
     assert!(warm[0] > warm[2], "{warm:?}");
     let grey = at(&with(develop(Develop { saturation: -100.0, ..Default::default() })), 0.25, 0.25);
     assert!((grey[0] - grey[1]).abs() <= 3, "{grey:?}");
     // And back: nothing of the earlier edits stays.
-    assert_eq!(with(Edits::default()), before);
+    assert_eq!(with(Look::default()), before);
 }
 
 #[test]
 fn sharpening_strengthens_edges() {
     let mut e = open("a.png", &quarters(400, 400, "png"));
-    let edits = Edits { develop: Develop { sharpen_amount: 120.0, ..Default::default() }, ..Default::default() };
+    let edits = looking(&e, Look { develop: Develop { sharpen_amount: 120.0, ..Default::default() }, ..Default::default() });
     let (before, after) = (e.draw(&Edits::default(), false).unwrap(), e.draw(&edits, false).unwrap());
     let edge = |p: &Picture| (190..210).map(|x| at(p, f64::from(x) / 400.0, 0.75)[0]).fold((255, 0), |(lo, hi), v| (lo.min(v), hi.max(v)));
     let ((lo, hi), (sharp_lo, sharp_hi)) = (edge(&before), edge(&after));
@@ -116,12 +122,15 @@ fn sharpening_strengthens_edges() {
 #[test]
 fn the_saved_photo_looks_like_the_preview() {
     let mut e = open("a.png", &quarters(400, 400, "png"));
-    let edits = Edits {
-        geometry: Geometry { turns: 3, mirrored: false, crop: Some(Crop { x: 0.5, y: 0.5, width: 0.6, height: 0.6, angle: -8.0 }) },
+    let look = Look {
         develop: Develop { exposure: 0.3, shadows: 30.0, vibrance: 20.0, ..Default::default() },
         levels: Levels { in_black: 10.0, gamma: 1.1, in_white: 240.0 },
         contrast: 20.0,
         ..Default::default()
+    };
+    let edits = Edits {
+        geometry: Geometry { turns: 3, mirrored: false, crop: Some(Crop { x: 0.5, y: 0.5, width: 0.6, height: 0.6, angle: -8.0 }) },
+        ..looking(&e, look)
     };
     let shown = e.draw(&edits, false).unwrap();
     for format in ["jpg", "png"] {
@@ -142,8 +151,8 @@ fn a_photo_taken_upright_opens_and_saves_upright() {
     exif.extend_from_slice(tiff);
     jpeg.splice(2..2, exif);
     let e = open("a.jpg", &jpeg);
-    assert_eq!(e.size(), (200, 400));
-    assert_eq!(open("b.jpg", &e.export(&Edits::default(), "jpg", 95).unwrap()).size(), (200, 400));
+    assert_eq!(e.size(0).unwrap(), (200, 400));
+    assert_eq!(open("b.jpg", &e.export(&Edits::default(), "jpg", 95).unwrap()).size(0).unwrap(), (200, 400));
 }
 
 #[test]
@@ -155,16 +164,16 @@ fn a_raw_photo_is_developed_edited_and_saved() {
     dng.color_matrix1 = Some((21, [0.9, -0.3, -0.1, -0.4, 1.2, 0.2, -0.1, 0.2, 0.6]));
     dng.as_shot_neutral = Some([0.5, 1.0, 0.6]);
     let mut e = open("a.dng", &dng.build());
-    assert_eq!(e.size(), (w as u32, h as u32));
+    assert_eq!(e.size(0).unwrap(), (w as u32, h as u32));
     let before = e.draw(&Edits::default(), false).unwrap();
     assert!(at(&before, 0.9, 0.5)[1] > at(&before, 0.1, 0.5)[1] + 40);
-    let edits = Edits { develop: Develop { exposure: -1.0, ..Default::default() }, ..Default::default() };
+    let edits = looking(&e, Look { develop: Develop { exposure: -1.0, ..Default::default() }, ..Default::default() });
     assert!(at(&e.draw(&edits, false).unwrap(), 0.9, 0.5)[1] < at(&before, 0.9, 0.5)[1]);
-    assert_eq!(open("b.jpg", &e.export(&edits, "jpg", 95).unwrap()).size(), (w as u32, h as u32));
+    assert_eq!(open("b.jpg", &e.export(&edits, "jpg", 95).unwrap()).size(0).unwrap(), (w as u32, h as u32));
 }
 
 #[test]
-fn a_layered_psd_is_edited_as_the_picture_it_shows() {
+fn a_layered_psd_in_cmyk_opens_as_it_looks() {
     let mut s = Session::new();
     s.execute("file.new", json!({"width": 200, "height": 100, "mode": "cmyk", "depth": 8, "background": "white"})).unwrap();
     s.execute("edit.fill", json!({"color": "#c0c0c0"})).unwrap();
@@ -173,7 +182,7 @@ fn a_layered_psd_is_edited_as_the_picture_it_shows() {
     let mut e = open("a.psd", &psd);
     let dark = at(&e.draw(&Edits::default(), false).unwrap(), 0.5, 0.5);
     assert!(dark.iter().all(|v| (20..170).contains(v)), "{dark:?}");
-    let edits = Edits { develop: Develop { exposure: 2.0, ..Default::default() }, brightness: 50.0, ..Default::default() };
+    let edits = looking(&e, Look { develop: Develop { exposure: 2.0, ..Default::default() }, brightness: 50.0, ..Default::default() });
     assert!(at(&e.draw(&edits, false).unwrap(), 0.5, 0.5)[0] > dark[0]);
 }
 
@@ -184,10 +193,10 @@ fn real_files_open_and_save() {
     for file in std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()) {
         let name = file.file_name().unwrap().to_string_lossy().into_owned();
         let e = Editor::open(&name, &std::fs::read(&file).unwrap()).unwrap_or_else(|why| panic!("{name}: {why}"));
-        let edits = Edits { contrast: 20.0, ..Default::default() };
+        let edits = looking(&e, Look { contrast: 20.0, ..Default::default() });
         let saved = open("b.jpg", &e.export(&edits, "jpg", 95).unwrap());
-        assert_eq!(saved.size(), e.size(), "{name}");
-        println!("{name}: {:?} {:?}", e.size(), e.warnings());
+        assert_eq!(saved.size(0).unwrap(), e.size(0).unwrap(), "{name}");
+        println!("{name}: {:?} {:?}", e.size(0).unwrap(), e.warnings());
     }
 }
 
