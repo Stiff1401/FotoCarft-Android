@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use eframe::egui;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use fotocraft::input::{Input, Phase, Reading, Tool as Touch};
 use fotocraft::shell::{self, Dirs, Shell};
 use photocraft_ui_egui::Tool;
@@ -100,6 +101,7 @@ impl Tablet {
 
     fn touch(&mut self, tool: Touch, phase: Phase, id: i32, at: egui::Pos2) {
         let time = self.inputs.borrow().1;
+        let at = at * self.h.ctx.pixels_per_point();
         let reading = Reading { tool, phase, id, x: at.x, y: at.y, pressure: 1.0, tilt: 0.0, orientation: 0.0, secondary: false, middle: false, time };
         self.inputs.borrow_mut().0.push(Input::Pointer(reading));
         self.frames(1);
@@ -288,4 +290,93 @@ fn the_key_bar_moves_and_works() {
     }
     t.frames(2);
     assert!(t.h.state().app.ui.shell.latched.shift, "Shift is held on the moved bar");
+}
+
+/// What RAW Develop tells about itself while its window is open.
+fn raw_state(t: &mut Tablet) -> Value {
+    let ctx = t.h.ctx.clone();
+    photocraft_ui_egui::menus::invoke(&mut t.h.state_mut().app, &ctx, "filter.cameraRaw", json!({"ui": {}})).unwrap()
+}
+
+/// Drags Contrast from its middle to its right end over a photo of `w` x `h`, one reading every 8 ms as the tablet
+/// reports them, and returns how long the frames took, in milliseconds, longest last.
+fn drag_contrast(tool: Touch, name: &str, w: u32, h: u32) -> Vec<f64> {
+    let mut t = Tablet::new(name);
+    t.run("file.new", json!({"width": w, "height": h, "depth": 16, "background": "white"}));
+    t.run("filter.render.clouds", json!({}));
+    t.h.state_mut().app.sync_views();
+    // A key left held on the key bar, which the window covers, must not slow the sliders down.
+    t.h.state_mut().app.ui.shell.latched.alt = true;
+    t.frames(4);
+    // As on the tablet: fine pixels, and a graphics processor that takes large textures.
+    t.h.set_pixels_per_point(2.0);
+    t.h.input_mut().max_texture_side = Some(8192);
+    let ctx = t.h.ctx.clone();
+    photocraft_ui_egui::menus::invoke(&mut t.h.state_mut().app, &ctx, "filter.cameraRaw", json!({})).unwrap();
+    t.settle();
+    let track = t.h.get_by(|n| n.role() == egui::accesskit::Role::Slider && n.label().is_some_and(|l| l == "Kontrast")).rect();
+    let (from, to) = (track.center(), track.right_center() - egui::vec2(track.height() / 2.0, 0.0));
+    if tool == Touch::Pen {
+        t.touch(tool, Phase::Hover, 0, from);
+    }
+    t.touch(tool, Phase::Down, 0, from);
+    let start = std::time::Instant::now();
+    let (mut sent, mut times, mut last) = (0, Vec::new(), 0.0);
+    while sent < 100 {
+        // Everything the pen did since the last frame comes with the next one.
+        let due = (start.elapsed().as_millis() / 8).min(100) as i32;
+        if due == sent {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            continue;
+        }
+        let time = t.inputs.borrow().1;
+        for step in sent + 1..=due {
+            let at = from.lerp(to, step as f32 / 100.0) * t.h.ctx.pixels_per_point();
+            let reading =
+                Reading { tool, phase: Phase::Move, id: 0, x: at.x, y: at.y, pressure: 1.0, tilt: 0.0, orientation: 0.0, secondary: false, middle: false, time };
+            t.inputs.borrow_mut().0.push(Input::Pointer(reading));
+        }
+        sent = due;
+        let frame = std::time::Instant::now();
+        t.frames(1);
+        times.push(frame.elapsed().as_secs_f64() * 1000.0);
+        last = raw_state(&mut t)["params"]["contrast"].as_f64().unwrap_or(0.0);
+        // A finger first moves a little before it drags: until then it can still become a gesture of two fingers.
+        assert!((last - f64::from(sent)).abs() <= 3.0 || (tool == Touch::Finger && sent < 12), "the pen is at {sent}, the slider at {last}");
+    }
+    t.touch(tool, Phase::Up, 0, to);
+    assert!(last >= 97.0, "at the end: {last}");
+    // Once the pen has let go, the picture gets the photo's own pixels.
+    let mut sharp = false;
+    for _ in 0..500 {
+        t.frames(1);
+        let shown = raw_state(&mut t);
+        assert_eq!(shown["detailError"], Value::Null);
+        sharp = shown["previewApproximate"] == json!(false);
+        if sharp {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(sharp, "the full-resolution preview comes");
+    times.sort_by(f64::total_cmp);
+    times
+}
+
+#[test]
+fn raw_sliders_follow_the_pen() {
+    drag_contrast(Touch::Pen, "raw-pen", 1200, 800);
+}
+
+#[test]
+fn raw_sliders_follow_a_finger() {
+    drag_contrast(Touch::Finger, "raw-finger", 1200, 800);
+}
+
+/// `cargo test --test tablet -- --ignored --nocapture`.
+#[test]
+#[ignore = "takes some minutes and a few GB of memory"]
+fn raw_sliders_follow_the_pen_on_42_megapixels() {
+    let times = drag_contrast(Touch::Pen, "raw-large", 7952, 5304);
+    println!("{} frames, half within {:.0} ms, longest {:.0} ms", times.len(), times[times.len() / 2], times[times.len() - 1]);
 }

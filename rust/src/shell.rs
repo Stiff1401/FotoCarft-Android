@@ -211,11 +211,12 @@ pub struct Shell {
     focused: bool,
     /// Where the key bar is from the window's lower left corner, so it stays there when the window's size changes.
     keys: egui::Vec2,
+    dialog: bool,
 }
 
 impl Shell {
     pub fn new(app: Box<PhotocraftApp>, keyboard: impl FnMut(bool) + 'static) -> Self {
-        Self { app, keyboard: Box::new(keyboard), typing: false, focused: true, keys: egui::vec2(82.0, -100.0) }
+        Self { app, keyboard: Box::new(keyboard), typing: false, focused: true, keys: egui::vec2(82.0, -100.0), dialog: false }
     }
 
     /// Shift, Ctrl and Alt to hold down, undo and redo. PhotoCraft's own Modifier Keys panel shares the held keys.
@@ -303,6 +304,12 @@ impl eframe::App for Shell {
             photocraft_ui_egui::prefs_ui::autosave_now(&mut self.app);
         }
         self.focused = raw_input.focused;
+        // A dialog can cover the key bar, and a held Alt makes its sliders ten times slower with no way to let go.
+        let dialog = self.app.dialog_open();
+        if dialog && !self.dialog {
+            self.app.ui.shell.latched = Default::default();
+        }
+        self.dialog = dialog;
         self.app.raw_input_hook(ctx, raw_input);
     }
 
